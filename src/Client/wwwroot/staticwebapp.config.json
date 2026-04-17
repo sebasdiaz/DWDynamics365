@@ -1,0 +1,9 @@
+{
+  "platform": {
+    "apiRuntime": "dotnet-isolated"
+  },
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": ["/css/*", "/_framework/*", "/api/*"]
+  }
+}

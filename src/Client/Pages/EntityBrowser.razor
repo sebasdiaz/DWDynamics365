@@ -1,0 +1,298 @@
+@page "/entities"
+@using Client.Services
+@using Client.Models
+@inject ApiService Api
+
+<div class="page-header">
+    <h1>Entity Browser</h1>
+    <p>Browse and explore entities from D365 F&O and Dataverse environments</p>
+</div>
+
+<div class="entity-panels">
+    <!-- F&O Panel -->
+    <div class="entity-panel">
+        <div class="entity-panel-header fno">
+            D365 Finance & Operations
+            @if (fnoEntities.Any())
+            {
+                <span style="font-weight: normal; font-size: 0.8rem;"> (@fnoEntities.Count entities)</span>
+            }
+        </div>
+        <div class="entity-panel-body">
+            @if (loadingFno)
+            {
+                <div class="loading-inline">
+                    <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                    Loading F&O entities...
+                </div>
+            }
+            else if (fnoError != null)
+            {
+                <div class="alert alert-error">@fnoError</div>
+                <button class="btn btn-primary" @onclick="LoadFnoEntities">Retry</button>
+            }
+            else
+            {
+                <div class="search-box">
+                    <input type="search" placeholder="Search F&O entities..." @bind="fnoSearch" @bind:event="oninput" />
+                </div>
+                <div style="max-height: 400px; overflow-y: auto;">
+                    @foreach (var entity in FilteredFnoEntities)
+                    {
+                        <div class="field-item @(selectedFnoEntity == entity.Name ? "selected" : "")"
+                             @onclick="() => SelectFnoEntity(entity)">
+                            <span class="field-name">@entity.Name</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Dataverse Panel -->
+    <div class="entity-panel">
+        <div class="entity-panel-header dv">
+            Dataverse
+            @if (dvEntities.Any())
+            {
+                <span style="font-weight: normal; font-size: 0.8rem;"> (@dvEntities.Count entities)</span>
+            }
+        </div>
+        <div class="entity-panel-body">
+            @if (loadingDv)
+            {
+                <div class="loading-inline">
+                    <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                    Loading Dataverse entities...
+                </div>
+            }
+            else if (dvError != null)
+            {
+                <div class="alert alert-error">@dvError</div>
+                <button class="btn btn-primary" @onclick="LoadDvEntities">Retry</button>
+            }
+            else
+            {
+                <div class="search-box">
+                    <input type="search" placeholder="Search Dataverse entities..." @bind="dvSearch" @bind:event="oninput" />
+                </div>
+                <div style="max-height: 400px; overflow-y: auto;">
+                    @foreach (var entity in FilteredDvEntities)
+                    {
+                        <div class="field-item @(selectedDvEntity == entity.Name ? "selected" : "")"
+                             @onclick="() => SelectDvEntity(entity)">
+                            <span class="field-name">@entity.DisplayName</span>
+                            <span class="field-type">@entity.Name</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Selected Entity Fields -->
+@if (selectedFnoEntity != null || selectedDvEntity != null)
+{
+    <div style="margin-top: 16px;">
+        <div class="entity-panels">
+            @if (selectedFnoEntity != null)
+            {
+                <div class="card">
+                    <h3>
+                        <span class="badge badge-fno">F&O</span> @selectedFnoEntity Fields
+                        @if (fnoFields.Any())
+                        {
+                            <span style="font-weight: normal; font-size: 0.8rem;"> (@fnoFields.Count fields)</span>
+                        }
+                    </h3>
+                    @if (loadingFnoFields)
+                    {
+                        <div class="loading-inline">
+                            <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                            Loading fields...
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="search-box">
+                            <input type="search" placeholder="Search fields..." @bind="fnoFieldSearch" @bind:event="oninput" />
+                        </div>
+                        <div style="max-height: 400px; overflow-y: auto;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Type</th>
+                                        <th>Info</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var f in FilteredFnoFields)
+                                    {
+                                        <tr>
+                                            <td>@f.Name</td>
+                                            <td>@f.DataType</td>
+                                            <td>
+                                                @if (f.IsKey) { <span class="badge badge-key">KEY</span> }
+                                                @if (f.IsRequired) { <span class="badge badge-required">REQ</span> }
+                                                @if (f.MaxLength.HasValue) { <span style="font-size:0.75rem;color: var(--text-secondary);">max:@f.MaxLength</span> }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+            @if (selectedDvEntity != null)
+            {
+                <div class="card">
+                    <h3>
+                        <span class="badge badge-dv">DV</span> @selectedDvEntity Fields
+                        @if (dvFields.Any())
+                        {
+                            <span style="font-weight: normal; font-size: 0.8rem;"> (@dvFields.Count fields)</span>
+                        }
+                    </h3>
+                    @if (loadingDvFields)
+                    {
+                        <div class="loading-inline">
+                            <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                            Loading fields...
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="search-box">
+                            <input type="search" placeholder="Search fields..." @bind="dvFieldSearch" @bind:event="oninput" />
+                        </div>
+                        <div style="max-height: 400px; overflow-y: auto;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Type</th>
+                                        <th>Info</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var f in FilteredDvFields)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div>@f.DisplayName</div>
+                                                <div style="font-size:0.75rem;color:var(--text-secondary);">@f.Name</div>
+                                            </td>
+                                            <td>@f.DataType</td>
+                                            <td>
+                                                @if (f.IsKey) { <span class="badge badge-key">KEY</span> }
+                                                @if (f.IsRequired) { <span class="badge badge-required">REQ</span> }
+                                                @if (f.MaxLength.HasValue) { <span style="font-size:0.75rem;color: var(--text-secondary);">max:@f.MaxLength</span> }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<EntityInfo> fnoEntities = new();
+    private List<EntityInfo> dvEntities = new();
+    private List<FieldInfo> fnoFields = new();
+    private List<FieldInfo> dvFields = new();
+
+    private bool loadingFno, loadingDv, loadingFnoFields, loadingDvFields;
+    private string? fnoError, dvError;
+    private string fnoSearch = "", dvSearch = "";
+    private string fnoFieldSearch = "", dvFieldSearch = "";
+    private string? selectedFnoEntity, selectedDvEntity;
+
+    private IEnumerable<EntityInfo> FilteredFnoEntities => string.IsNullOrEmpty(fnoSearch)
+        ? fnoEntities
+        : fnoEntities.Where(e => e.Name.Contains(fnoSearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<EntityInfo> FilteredDvEntities => string.IsNullOrEmpty(dvSearch)
+        ? dvEntities
+        : dvEntities.Where(e =>
+            e.Name.Contains(dvSearch, StringComparison.OrdinalIgnoreCase) ||
+            e.DisplayName.Contains(dvSearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<FieldInfo> FilteredFnoFields => string.IsNullOrEmpty(fnoFieldSearch)
+        ? fnoFields
+        : fnoFields.Where(f => f.Name.Contains(fnoFieldSearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<FieldInfo> FilteredDvFields => string.IsNullOrEmpty(dvFieldSearch)
+        ? dvFields
+        : dvFields.Where(f =>
+            f.Name.Contains(dvFieldSearch, StringComparison.OrdinalIgnoreCase) ||
+            f.DisplayName.Contains(dvFieldSearch, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadFnoEntities(), LoadDvEntities());
+    }
+
+    private async Task LoadFnoEntities()
+    {
+        loadingFno = true;
+        fnoError = null;
+        try
+        {
+            fnoEntities = await Api.GetFnoEntitiesAsync();
+        }
+        catch (Exception ex)
+        {
+            fnoError = $"Failed to load F&O entities: {ex.Message}";
+        }
+        finally { loadingFno = false; }
+    }
+
+    private async Task LoadDvEntities()
+    {
+        loadingDv = true;
+        dvError = null;
+        try
+        {
+            dvEntities = await Api.GetDataverseEntitiesAsync();
+        }
+        catch (Exception ex)
+        {
+            dvError = $"Failed to load Dataverse entities: {ex.Message}";
+        }
+        finally { loadingDv = false; }
+    }
+
+    private async Task SelectFnoEntity(EntityInfo entity)
+    {
+        selectedFnoEntity = entity.Name;
+        loadingFnoFields = true;
+        fnoFields.Clear();
+        try
+        {
+            fnoFields = await Api.GetFnoFieldsAsync(entity.Name);
+        }
+        catch { }
+        finally { loadingFnoFields = false; }
+    }
+
+    private async Task SelectDvEntity(EntityInfo entity)
+    {
+        selectedDvEntity = entity.Name;
+        loadingDvFields = true;
+        dvFields.Clear();
+        try
+        {
+            dvFields = await Api.GetDataverseFieldsAsync(entity.Name);
+        }
+        catch { }
+        finally { loadingDvFields = false; }
+    }
+}

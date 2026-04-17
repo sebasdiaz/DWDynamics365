@@ -1,0 +1,362 @@
+@page "/mapping/new"
+@page "/mapping/{Id}"
+@using Client.Services
+@using Client.Models
+@inject ApiService Api
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <h1>@(isNew ? "New Mapping" : "Edit Mapping")</h1>
+    <p>Map fields between a D365 F&O entity and a Dataverse entity</p>
+</div>
+
+@if (error != null)
+{
+    <div class="alert alert-error">@error</div>
+}
+
+@if (saved)
+{
+    <div class="alert alert-success">Mapping saved successfully!</div>
+}
+
+<!-- Mapping Info -->
+<div class="card">
+    <h3>Mapping Details</h3>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <div class="form-group">
+            <label>Mapping Name *</label>
+            <input type="text" @bind="mapping.Name" placeholder="e.g., Customer Mapping" />
+        </div>
+        <div class="form-group">
+            <label>Description</label>
+            <input type="text" @bind="mapping.Description" placeholder="Optional description" />
+        </div>
+    </div>
+</div>
+
+<!-- Entity Selection -->
+<div class="entity-panels">
+    <!-- F&O Entity -->
+    <div class="card">
+        <h3><span class="badge badge-fno">F&O</span> Select Entity</h3>
+        @if (loadingFnoEntities)
+        {
+            <div class="loading-inline">
+                <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                Loading F&O entities...
+            </div>
+        }
+        else
+        {
+            <div class="search-box">
+                <input type="search" placeholder="Search F&O entities..." @bind="fnoEntitySearch" @bind:event="oninput" />
+            </div>
+            <div style="max-height: 250px; overflow-y: auto;">
+                @foreach (var entity in FilteredFnoEntities)
+                {
+                    <div class="field-item @(mapping.FnoEntity.Name == entity.Name ? "selected" : "")"
+                         @onclick="() => SelectFnoEntity(entity)">
+                        <span class="field-name">@entity.Name</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Dataverse Entity -->
+    <div class="card">
+        <h3><span class="badge badge-dv">DV</span> Select Entity</h3>
+        @if (loadingDvEntities)
+        {
+            <div class="loading-inline">
+                <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                Loading Dataverse entities...
+            </div>
+        }
+        else
+        {
+            <div class="search-box">
+                <input type="search" placeholder="Search Dataverse entities..." @bind="dvEntitySearch" @bind:event="oninput" />
+            </div>
+            <div style="max-height: 250px; overflow-y: auto;">
+                @foreach (var entity in FilteredDvEntities)
+                {
+                    <div class="field-item @(mapping.DataverseEntity.Name == entity.Name ? "selected" : "")"
+                         @onclick="() => SelectDvEntity(entity)">
+                        <span class="field-name">@entity.DisplayName</span>
+                        <span class="field-type">@entity.Name</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Field Mapping Section -->
+@if (!string.IsNullOrEmpty(mapping.FnoEntity.Name) && !string.IsNullOrEmpty(mapping.DataverseEntity.Name))
+{
+    <div class="card" style="margin-top: 16px;">
+        <h3>Field Mappings (@mapping.FieldMappings.Count)</h3>
+
+        <!-- Existing mappings -->
+        @if (mapping.FieldMappings.Any())
+        {
+            <div style="margin-bottom: 16px;">
+                @foreach (var fm in mapping.FieldMappings.ToList())
+                {
+                    <div class="mapping-row">
+                        <div>
+                            <span class="badge badge-fno">F&O</span>
+                            <strong>@fm.FnoField</strong>
+                            <span class="field-type">@fm.FnoFieldType</span>
+                        </div>
+                        <span class="mapping-arrow">→</span>
+                        <div>
+                            <span class="badge badge-dv">DV</span>
+                            <strong>@fm.DataverseField</strong>
+                            <span class="field-type">@fm.DataverseFieldType</span>
+                        </div>
+                        <button class="btn btn-danger" style="padding: 4px 8px;" @onclick="() => RemoveFieldMapping(fm)">✕</button>
+                    </div>
+                }
+            </div>
+        }
+
+        <!-- Add new mapping -->
+        <div style="border-top: 1px solid var(--border); padding-top: 16px;">
+            <h4 style="margin-bottom: 12px;">Add Field Mapping</h4>
+            <div class="entity-panels">
+                <!-- F&O fields -->
+                <div>
+                    <div class="search-box">
+                        <input type="search" placeholder="Search F&O fields..." @bind="fnoFieldSearch" @bind:event="oninput" />
+                    </div>
+                    @if (loadingFnoFields)
+                    {
+                        <div class="loading-inline">
+                            <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="max-height: 300px; overflow-y: auto;">
+                            @foreach (var f in FilteredFnoFields)
+                            {
+                                <div class="field-item @(selectedFnoField?.Name == f.Name ? "selected" : "")"
+                                     @onclick="() => selectedFnoField = f">
+                                    <span class="field-name">@f.Name</span>
+                                    <span class="field-type">@f.DataType</span>
+                                    @if (f.IsKey) { <span class="badge badge-key">KEY</span> }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <!-- Dataverse fields -->
+                <div>
+                    <div class="search-box">
+                        <input type="search" placeholder="Search Dataverse fields..." @bind="dvFieldSearch" @bind:event="oninput" />
+                    </div>
+                    @if (loadingDvFields)
+                    {
+                        <div class="loading-inline">
+                            <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="max-height: 300px; overflow-y: auto;">
+                            @foreach (var f in FilteredDvFields)
+                            {
+                                <div class="field-item @(selectedDvField?.Name == f.Name ? "selected" : "")"
+                                     @onclick="() => selectedDvField = f">
+                                    <span class="field-name">@f.DisplayName</span>
+                                    <span class="field-type">@f.Name — @f.DataType</span>
+                                    @if (f.IsKey) { <span class="badge badge-key">KEY</span> }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (selectedFnoField != null && selectedDvField != null)
+            {
+                <div style="margin-top: 12px; text-align: center;">
+                    <div class="alert alert-info">
+                        <strong>@selectedFnoField.Name</strong> (@selectedFnoField.DataType) → <strong>@selectedDvField.Name</strong> (@selectedDvField.DataType)
+                    </div>
+                    <button class="btn btn-primary" @onclick="AddFieldMapping">Add This Mapping</button>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Save -->
+    <div style="margin-top: 16px; display: flex; gap: 8px;">
+        <button class="btn btn-success" @onclick="SaveMapping" disabled="@saving">
+            @(saving ? "Saving..." : "Save Mapping")
+        </button>
+        <a href="mappings" class="btn btn-secondary">Cancel</a>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private MappingDefinition mapping = new();
+    private bool isNew => string.IsNullOrEmpty(Id) || Id == "new";
+
+    private List<EntityInfo> fnoEntities = new(), dvEntities = new();
+    private List<FieldInfo> fnoFields = new(), dvFields = new();
+    private bool loadingFnoEntities, loadingDvEntities, loadingFnoFields, loadingDvFields;
+    private bool saving, saved;
+    private string? error;
+
+    private string fnoEntitySearch = "", dvEntitySearch = "";
+    private string fnoFieldSearch = "", dvFieldSearch = "";
+
+    private FieldInfo? selectedFnoField, selectedDvField;
+
+    private IEnumerable<EntityInfo> FilteredFnoEntities => string.IsNullOrEmpty(fnoEntitySearch)
+        ? fnoEntities
+        : fnoEntities.Where(e => e.Name.Contains(fnoEntitySearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<EntityInfo> FilteredDvEntities => string.IsNullOrEmpty(dvEntitySearch)
+        ? dvEntities
+        : dvEntities.Where(e =>
+            e.Name.Contains(dvEntitySearch, StringComparison.OrdinalIgnoreCase) ||
+            e.DisplayName.Contains(dvEntitySearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<FieldInfo> FilteredFnoFields => string.IsNullOrEmpty(fnoFieldSearch)
+        ? fnoFields
+        : fnoFields.Where(f => f.Name.Contains(fnoFieldSearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<FieldInfo> FilteredDvFields => string.IsNullOrEmpty(dvFieldSearch)
+        ? dvFields
+        : dvFields.Where(f =>
+            f.Name.Contains(dvFieldSearch, StringComparison.OrdinalIgnoreCase) ||
+            f.DisplayName.Contains(dvFieldSearch, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load entities
+        loadingFnoEntities = true;
+        loadingDvEntities = true;
+        StateHasChanged();
+
+        var fnoTask = Api.GetFnoEntitiesAsync();
+        var dvTask = Api.GetDataverseEntitiesAsync();
+
+        try { fnoEntities = await fnoTask; } catch { }
+        finally { loadingFnoEntities = false; }
+
+        try { dvEntities = await dvTask; } catch { }
+        finally { loadingDvEntities = false; }
+
+        // Load existing mapping if editing
+        if (!isNew)
+        {
+            try
+            {
+                var existing = await Api.GetMappingAsync(Id!);
+                if (existing != null)
+                {
+                    mapping = existing;
+                    // Load fields for selected entities
+                    if (!string.IsNullOrEmpty(mapping.FnoEntity.Name))
+                    {
+                        fnoFields = await Api.GetFnoFieldsAsync(mapping.FnoEntity.Name);
+                    }
+                    if (!string.IsNullOrEmpty(mapping.DataverseEntity.Name))
+                    {
+                        dvFields = await Api.GetDataverseFieldsAsync(mapping.DataverseEntity.Name);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                error = $"Failed to load mapping: {ex.Message}";
+            }
+        }
+    }
+
+    private async Task SelectFnoEntity(EntityInfo entity)
+    {
+        mapping.FnoEntity = new EntityReference { Name = entity.Name, DisplayName = entity.DisplayName };
+        loadingFnoFields = true;
+        fnoFields.Clear();
+        try
+        {
+            fnoFields = await Api.GetFnoFieldsAsync(entity.Name);
+        }
+        catch { }
+        finally { loadingFnoFields = false; }
+    }
+
+    private async Task SelectDvEntity(EntityInfo entity)
+    {
+        mapping.DataverseEntity = new EntityReference { Name = entity.Name, DisplayName = entity.DisplayName };
+        loadingDvFields = true;
+        dvFields.Clear();
+        try
+        {
+            dvFields = await Api.GetDataverseFieldsAsync(entity.Name);
+        }
+        catch { }
+        finally { loadingDvFields = false; }
+    }
+
+    private void AddFieldMapping()
+    {
+        if (selectedFnoField == null || selectedDvField == null) return;
+
+        // Prevent duplicates
+        if (mapping.FieldMappings.Any(fm =>
+            fm.FnoField == selectedFnoField.Name && fm.DataverseField == selectedDvField.Name))
+            return;
+
+        mapping.FieldMappings.Add(new FieldMapping
+        {
+            FnoField = selectedFnoField.Name,
+            FnoFieldType = selectedFnoField.DataType,
+            DataverseField = selectedDvField.Name,
+            DataverseFieldType = selectedDvField.DataType,
+            TransformType = "Direct"
+        });
+
+        selectedFnoField = null;
+        selectedDvField = null;
+    }
+
+    private void RemoveFieldMapping(FieldMapping fm)
+    {
+        mapping.FieldMappings.Remove(fm);
+    }
+
+    private async Task SaveMapping()
+    {
+        saving = true;
+        saved = false;
+        error = null;
+
+        try
+        {
+            var result = await Api.SaveMappingAsync(mapping);
+            mapping = result;
+            saved = true;
+
+            if (isNew)
+            {
+                Nav.NavigateTo($"mapping/{result.Id}", replace: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"Failed to save mapping: {ex.Message}";
+        }
+        finally { saving = false; }
+    }
+}

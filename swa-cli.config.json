@@ -1,0 +1,12 @@
+{
+  "$schema": "https://aka.ms/azure/static-web-apps-cli/schema",
+  "configurations": {
+    "dw-dynamics365": {
+      "appLocation": "src/Client",
+      "apiLocation": "src/Api",
+      "outputLocation": "wwwroot",
+      "appBuildCommand": "dotnet publish -c Release -o bin/publish",
+      "apiBuildCommand": "dotnet publish -c Release"
+    }
+  }
+}

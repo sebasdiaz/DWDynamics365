@@ -1,0 +1,81 @@
+@page "/"
+@using Client.Services
+@using Client.Models
+@inject ApiService Api
+
+<div class="page-header">
+    <h1>DW Dynamics 365 - Dual Write Mapper</h1>
+    <p>Custom Dual Write solution for mapping entities between D365 F&O and Dataverse</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">@mappingCount</div>
+        <div class="stat-label">Total Mappings</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">@totalFields</div>
+        <div class="stat-label">Mapped Fields</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Quick Start</h3>
+    <p style="margin-bottom: 12px;">Start by browsing entities from your D365 F&O and Dataverse environments, then create field mappings between them.</p>
+    <div style="display: flex; gap: 8px;">
+        <a href="entities" class="btn btn-primary">Browse Entities</a>
+        <a href="mapping/new" class="btn btn-success">Create New Mapping</a>
+        <a href="mappings" class="btn btn-secondary">View Mappings</a>
+    </div>
+</div>
+
+@if (recentMappings.Any())
+{
+    <div class="card">
+        <h3>Recent Mappings</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>F&O Entity</th>
+                    <th>Dataverse Entity</th>
+                    <th>Fields</th>
+                    <th>Updated</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in recentMappings)
+                {
+                    <tr>
+                        <td><a href="mapping/@m.Id">@m.Name</a></td>
+                        <td><span class="badge badge-fno">@m.FnoEntity.Name</span></td>
+                        <td><span class="badge badge-dv">@m.DataverseEntity.Name</span></td>
+                        <td>@m.FieldMappings.Count</td>
+                        <td>@m.UpdatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private int mappingCount;
+    private int totalFields;
+    private List<MappingDefinition> recentMappings = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var mappings = await Api.GetMappingsAsync();
+            mappingCount = mappings.Count;
+            totalFields = mappings.Sum(m => m.FieldMappings.Count);
+            recentMappings = mappings.Take(5).ToList();
+        }
+        catch
+        {
+            // API not available yet - show empty state
+        }
+    }
+}

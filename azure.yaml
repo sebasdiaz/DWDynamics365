@@ -1,0 +1,12 @@
+name: dw-dynamics365
+metadata:
+  template: dw-dynamics365@0.0.1
+services:
+  web:
+    project: src/Client
+    language: dotnet
+    host: staticwebapp
+    dist: wwwroot
+infra:
+  provider: bicep
+  path: infra

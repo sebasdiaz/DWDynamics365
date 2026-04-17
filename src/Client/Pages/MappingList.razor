@@ -1,0 +1,106 @@
+@page "/mappings"
+@using Client.Services
+@using Client.Models
+@inject ApiService Api
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <h1>Mappings</h1>
+    <p>Manage your entity field mappings between D365 F&O and Dataverse</p>
+</div>
+
+<div style="margin-bottom: 16px;">
+    <a href="mapping/new" class="btn btn-success">+ New Mapping</a>
+</div>
+
+@if (loading)
+{
+    <div class="loading-inline">
+        <div class="spinner" style="width:20px;height:20px;border-width:2px;"></div>
+        Loading mappings...
+    </div>
+}
+else if (error != null)
+{
+    <div class="alert alert-error">@error</div>
+}
+else if (!mappings.Any())
+{
+    <div class="card">
+        <p>No mappings created yet. <a href="mapping/new">Create your first mapping</a>.</p>
+    </div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>F&O Entity</th>
+                <th>Dataverse Entity</th>
+                <th>Fields</th>
+                <th>Updated</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var m in mappings)
+            {
+                <tr>
+                    <td><a href="mapping/@m.Id" style="font-weight:600;">@m.Name</a></td>
+                    <td style="color: var(--text-secondary);">@(m.Description ?? "—")</td>
+                    <td><span class="badge badge-fno">@m.FnoEntity.Name</span></td>
+                    <td><span class="badge badge-dv">@m.DataverseEntity.Name</span></td>
+                    <td>@m.FieldMappings.Count</td>
+                    <td>@m.UpdatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>
+                        <button class="btn btn-secondary" @onclick="() => EditMapping(m.Id)">Edit</button>
+                        <button class="btn btn-danger" @onclick="() => DeleteMapping(m)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<MappingDefinition> mappings = new();
+    private bool loading;
+    private string? error;
+
+    private void EditMapping(string id) => Nav.NavigateTo($"mapping/{id}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMappings();
+    }
+
+    private async Task LoadMappings()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            mappings = await Api.GetMappingsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = $"Failed to load mappings: {ex.Message}";
+        }
+        finally { loading = false; }
+    }
+
+    private async Task DeleteMapping(MappingDefinition mapping)
+    {
+        try
+        {
+            await Api.DeleteMappingAsync(mapping.Id);
+            mappings.Remove(mapping);
+        }
+        catch (Exception ex)
+        {
+            error = $"Failed to delete mapping: {ex.Message}";
+        }
+    }
+}
